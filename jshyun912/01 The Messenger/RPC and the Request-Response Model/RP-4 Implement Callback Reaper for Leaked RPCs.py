@@ -37,10 +37,25 @@ class Node:
             callback(body)
 
     def reap_expired_callbacks(self):
-        # TODO: Find and remove callbacks older than self.reap_threshold
-        # Invoke each expired callback with None to signal timeout
-        # Return the number of reaped callbacks
-        pass
+        cur = time.time()
+        expired = []
+
+        for msg_id in self.callback_times:
+            if self.callback_times[msg_id] + self.reap_threshold <= cur: 
+                expired.append(msg_id)
+
+        for msg_id in expired:
+            callback = self.callbacks.pop(msg_id, None)
+            self.callback_times.pop(msg_id, None)
+
+            if callback is None: continue
+
+            callback(None)
+
+        return len(expired)
+
+    def pending_count(self):
+        return len(self.callbacks)
 
 def main():
     node = Node()
@@ -63,14 +78,10 @@ def main():
         elif msg_type == "echo":
             node.reply(message, {"type": "echo_ok", "echo": body["echo"]})
         elif msg_type == "pending_count":
-            # Reply with "pending_count_ok": count.
-            # TODO: Return count of pending callbacks
-            pass
+            node.reply(message, {"type": "pending_count_ok", "count": node.pending_count()})
         elif msg_type == "send_fire_forget":
-            # The request body has: target, payload.
-            # Reply with "send_fire_forget_ok": pending.
-            # TODO: Send async RPC with a no-op callback, reply with pending count
-            pass
+            node.async_rpc(body["target"], body["payload"], lambda _: None)
+            node.reply(message, {"type": "send_fire_forget_ok", "pending": node.pending_count()})
         else:
             node.handle_reply(body)
 
